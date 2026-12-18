@@ -47,6 +47,7 @@
     "apps/*"
   ],
   "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.1186.0",
     "@nestjs/common": "^11.0.0",
     "@nestjs/config": "^4.0.3",
     "@nestjs/core": "^11.0.0",
@@ -56,6 +57,7 @@
     "@nestjs/platform-express": "^11.1.14",
     "@nestjs/schedule": "^6.1.1",
     "@types/nodemailer": "^7.0.11",
+    "aws-jwt-verify": "^5.2.1",
     "axios": "^1.13.5",
     "bcryptjs": "^3.0.3",
     "class-transformer": "^0.5.1",

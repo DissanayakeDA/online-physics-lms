@@ -22,13 +22,17 @@ interface Stats { totalStudents: number; totalClasses: number; pendingPayments: 
 
 export default function AdminPage() {
  const router = useRouter();
- const { user, initAuth, clearAuth } = useAuthStore();
+ const { user, isLoading, initAuth, clearAuth } = useAuthStore();
  const [tab, setTab] = useState<Tab>('overview');
  const [sidebarOpen, setSidebarOpen] = useState(false);
  const [stats, setStats] = useState<Stats>({ totalStudents: 0, totalClasses: 0, pendingPayments: 0, verifiedPayments: 0 });
  const [loading, setLoading] = useState(true);
 
  useEffect(() => { initAuth(); }, [initAuth]);
+
+ useEffect(() => {
+ if (!isLoading && !user) router.replace('/admin/login');
+ }, [isLoading, user, router]);
 
  useEffect(() => {
  if (!user) return;
@@ -105,7 +109,7 @@ export default function AdminPage() {
  <p className="text-sm font-semibold text-slate-900 truncate">{user.fullName}</p>
  <p className="text-[10px] font-bold uppercase tracking-wider text-[#F57C20]">Administrator</p>
  </div>
- <button onClick={() => { clearAuth(); router.push('/'); }}
+ <button onClick={() => { clearAuth(); router.replace('/admin/login'); }}
  className="p-1.5 rounded-lg hover:bg-red-50 transition-colors text-red-500">
  <LogOut className="w-3.5 h-3.5" />
  </button>

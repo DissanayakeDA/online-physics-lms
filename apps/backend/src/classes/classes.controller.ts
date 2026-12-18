@@ -7,6 +7,7 @@ import {
   Delete,
   Body,
   Param,
+  Request,
   UseGuards,
   UploadedFile,
   UseInterceptors,
@@ -22,9 +23,11 @@ import {
   AddLiveClassDto,
 } from './dto/create-class.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { UserRole } from '../users/schemas/user.schema';
+import { PaymentsService } from '../payments/payments.service';
 
 const uploadsDir = join(process.cwd(), 'uploads');
 if (!fs.existsSync(uploadsDir)) {
@@ -41,17 +44,31 @@ const classThumbStorage = diskStorage({
 
 @Controller('classes')
 export class ClassesController {
-  constructor(private readonly classesService: ClassesService) {}
+  constructor(
+    private readonly classesService: ClassesService,
+    private readonly paymentsService: PaymentsService,
+  ) {}
 
-  // Public routes
+  // Public routes. Recording and live class links are paid content: they are only
+  // sent to admins and, for a single class, to students enrolled in it.
   @Get()
-  findAll() {
-    return this.classesService.findAll();
+  @UseGuards(OptionalJwtAuthGuard)
+  async findAll(@Request() req) {
+    const classes = await this.classesService.findAll();
+    return req.user?.role === UserRole.ADMIN
+      ? classes
+      : classes.map((cls) => this.classesService.withoutLinks(cls));
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.classesService.findOne(id);
+  @UseGuards(OptionalJwtAuthGuard)
+  async findOne(@Param('id') id: string, @Request() req) {
+    const cls = await this.classesService.findOne(id);
+    const hasAccess =
+      req.user &&
+      (req.user.role === UserRole.ADMIN ||
+        (await this.paymentsService.isEnrolled(req.user.id, id)));
+    return hasAccess ? cls : this.classesService.withoutLinks(cls);
   }
 
   // Admin routes

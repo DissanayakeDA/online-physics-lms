@@ -9,7 +9,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: process.env.JWT_SECRET || 'lms-super-secret-key-2024',
+      // Presence is enforced at startup by ConfigModule validation (app.module.ts)
+      secretOrKey: process.env.JWT_SECRET as string,
     });
   }
 

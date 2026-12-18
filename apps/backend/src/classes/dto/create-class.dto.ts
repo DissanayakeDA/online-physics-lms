@@ -74,9 +74,15 @@ export class AddLiveClassDto {
   @IsString()
   title: string;
 
-  @IsNotEmpty()
+  /** Link that opens the session in a new tab (Teams, Zoom, ...) */
+  @IsOptional()
   @IsString()
-  url: string;
+  url?: string;
+
+  /** Teams town hall embed code (iframe HTML) or its URL */
+  @IsOptional()
+  @IsString()
+  embedCode?: string;
 
   @IsOptional()
   @IsString()

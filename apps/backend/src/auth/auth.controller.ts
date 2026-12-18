@@ -9,6 +9,7 @@ import {
 import { AuthService } from './auth.service';
 import { CreateUserDto } from '../users/dto/create-user.dto';
 import { LoginDto } from './dto/login.dto';
+import { AdminChallengeDto, AdminLoginDto } from './dto/admin-auth.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -27,6 +28,24 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async login(@Body() loginDto: LoginDto) {
     return this.authService.login(loginDto);
+  }
+
+  /**
+   * Admin sign-in. Uses Amazon Cognito when COGNITO_USER_POOL_ID is set,
+   * otherwise the legacy password check restricted to admin accounts.
+   * Returns either a session ({ access_token, user }) or a challenge to answer
+   * via POST /auth/admin/challenge.
+   */
+  @Post('admin/login')
+  @HttpCode(HttpStatus.OK)
+  async adminLogin(@Body() dto: AdminLoginDto) {
+    return this.authService.adminLogin(dto);
+  }
+
+  @Post('admin/challenge')
+  @HttpCode(HttpStatus.OK)
+  async adminChallenge(@Body() dto: AdminChallengeDto) {
+    return this.authService.adminChallenge(dto);
   }
 
   @Post('forgot-password')

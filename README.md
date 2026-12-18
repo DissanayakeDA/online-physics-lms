@@ -111,12 +111,39 @@ npm run dev:frontend
 
 ---
 
-## Default Admin Credentials
+## Admin Sign-in
 
-| Field | Value |
-|-------|-------|
-| Email | `admin@lms.com` |
-| Password | `Admin@123` |
+Admins sign in at `/admin/login`.
+
+**Local development (no Cognito):** leave `COGNITO_USER_POOL_ID` empty. An admin is seeded on first start from `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `apps/backend/.env`.
+
+**Production (Amazon Cognito):**
+
+1. In Amazon Cognito, create a user pool with **email** as a sign-in option.
+2. Create an app client with **no client secret** and the **ALLOW_USER_PASSWORD_AUTH** auth flow enabled.
+3. Create a group named `admin` (or set `COGNITO_ADMIN_GROUP`).
+4. Create each admin user with **Mark email address as verified** ticked, and add them to the group. They set their own password on first sign-in.
+5. Optional: enable MFA (authenticator app, email or SMS) in the pool. The admin sign-in page handles the code step.
+6. Set `COGNITO_USER_POOL_ID` and `COGNITO_CLIENT_ID` in `apps/backend/.env` and restart the backend.
+
+With Cognito enabled, admin accounts can no longer use the student password login or password reset, and no admin is seeded. An existing admin account with the same email is linked on first Cognito sign-in.
+
+---
+
+## Live Classes with Microsoft Teams
+
+Admins add live classes under **Admin → Classes → Media → Live**. Each one needs a join link, a Teams embed code, or both.
+
+- **Join link** (Teams, Zoom, etc.): opens in a new tab.
+- **Teams embed code**: students watch on the class page. Only **town halls** can be embedded; Teams blocks webinars and normal meetings from being framed.
+
+To get the embed code:
+
+1. In the Teams calendar, create a **Town hall**, set event access to **Public**, and publish it.
+2. Open it and choose **Manage event → Share event → Video embed HTML → Copy**.
+3. Paste it into the embed code field. When a class has an embed code, students only see the player, not the join link.
+
+A public town hall can be opened by anyone who has its link. The API only sends live class and recording links to enrolled students and admins, but it cannot stop a student from sharing one.
 
 ---
 

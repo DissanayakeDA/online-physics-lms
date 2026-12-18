@@ -9,6 +9,8 @@ import { Model } from 'mongoose';
 import * as bcrypt from 'bcryptjs';
 import { User, UserDocument, UserRole } from './schemas/user.schema';
 import { CreateUserDto } from './dto/create-user.dto';
+import { randomBytes } from 'crypto';
+import { isCognitoAdminAuthEnabled } from '../auth/cognito/cognito.config';
 
 function isMongoDuplicateKey(err: unknown): err is {
   code: number;
@@ -151,14 +153,63 @@ export class UsersService {
     await user.save();
   }
 
+  /**
+   * Returns the app account for an admin authenticated by Cognito, linking an
+   * existing admin by email on first sign-in or creating one. Never promotes a
+   * student account: students can register any email without verification.
+   */
+  async findOrCreateCognitoAdmin(
+    cognitoSub: string,
+    email: string,
+    name?: string,
+  ): Promise<UserDocument> {
+    const user =
+      (await this.userModel.findOne({ cognitoSub })) ??
+      (await this.userModel.findOne({ email: email.toLowerCase() }));
+
+    if (user) {
+      if (user.role !== UserRole.ADMIN) {
+        throw new ConflictException(
+          'This email belongs to a student account and cannot be used as an admin',
+        );
+      }
+      if (user.cognitoSub && user.cognitoSub !== cognitoSub) {
+        throw new ConflictException('This admin account is linked to a different Cognito user');
+      }
+      if (!user.cognitoSub) {
+        user.cognitoSub = cognitoSub;
+        await user.save();
+      }
+      return user;
+    }
+
+    // Password is required by the schema but unused for Cognito admins: store an unguessable hash.
+    const unusablePassword = await bcrypt.hash(randomBytes(32).toString('hex'), 12);
+    return this.userModel.create({
+      fullName: name || email.split('@')[0],
+      email: email.toLowerCase(),
+      password: unusablePassword,
+      role: UserRole.ADMIN,
+      cognitoSub,
+    });
+  }
+
   async seedAdmin(): Promise<void> {
+    if (isCognitoAdminAuthEnabled()) {
+      // Admin accounts are created on first Cognito sign-in instead.
+      return;
+    }
     const adminEmail = process.env.ADMIN_EMAIL || 'admin@lms.com';
     const existing = await this.userModel.findOne({ email: adminEmail });
     if (!existing) {
-      const hashed = await bcrypt.hash(
-        process.env.ADMIN_PASSWORD || 'Admin@123',
-        12,
-      );
+      const adminPassword = process.env.ADMIN_PASSWORD;
+      if (!adminPassword) {
+        console.warn(
+          `⚠️  Admin not seeded: set ADMIN_PASSWORD in apps/backend/.env to create ${adminEmail}`,
+        );
+        return;
+      }
+      const hashed = await bcrypt.hash(adminPassword, 12);
       await this.userModel.create({
         fullName: 'Admin',
         email: adminEmail,

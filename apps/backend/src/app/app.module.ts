@@ -26,8 +26,20 @@ if (!fs.existsSync(uploadsDir)) {
       envFilePath: [
         'apps/backend/.env', // When running from workspace root (nx serve)
         '.env', // When running from apps/backend
+        '../.env', // When running from apps/backend/dist
       ],
-      override: true,              // Last matching file wins
+      validate: (config) => {
+        const required = ['JWT_SECRET', 'MONGODB_URI'];
+        if (config.COGNITO_USER_POOL_ID) required.push('COGNITO_CLIENT_ID');
+        const missing = required.filter((key) => !config[key]);
+        if (missing.length) {
+          throw new Error(
+            `Missing required environment variables: ${missing.join(', ')}. ` +
+              'Set them in apps/backend/.env (see apps/backend/.env.example).',
+          );
+        }
+        return config;
+      },
     }),
     ScheduleModule.forRoot(),
     MongooseModule.forRootAsync({

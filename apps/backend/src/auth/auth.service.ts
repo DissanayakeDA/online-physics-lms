@@ -5,12 +5,21 @@ import {
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import * as nodemailer from 'nodemailer';
 import { UsersService } from '../users/users.service';
 import { CreateUserDto } from '../users/dto/create-user.dto';
 import { LoginDto } from './dto/login.dto';
+import { AdminChallengeDto, AdminLoginDto } from './dto/admin-auth.dto';
+import { UserDocument, UserRole } from '../users/schemas/user.schema';
+import { CognitoAdminService, CognitoAdminStep } from './cognito/cognito-admin.service';
+import { isCognitoAdminAuthEnabled } from './cognito/cognito.config';
+
+type ExpiresIn = NonNullable<JwtSignOptions['expiresIn']>;
+
+/** Admin sessions are shorter-lived than student sessions (7d). */
+const ADMIN_SESSION_TTL: ExpiresIn = '8h';
 
 @Injectable()
 export class AuthService {
@@ -19,6 +28,7 @@ export class AuthService {
   constructor(
     private usersService: UsersService,
     private jwtService: JwtService,
+    private cognitoAdmin: CognitoAdminService,
   ) {
     this.transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST || 'smtp.gmail.com',
@@ -33,21 +43,7 @@ export class AuthService {
 
   async register(createUserDto: CreateUserDto) {
     const user = await this.usersService.create(createUserDto);
-    const payload = {
-      sub: user._id.toString(),
-      email: user.email,
-      role: user.role,
-    };
-    return {
-      access_token: this.jwtService.sign(payload),
-      user: {
-        id: user._id,
-        fullName: user.fullName,
-        email: user.email,
-        role: user.role,
-        nic: user.nic,
-      },
-    };
+    return this.issueSession(user);
   }
 
   async login(loginDto: LoginDto) {
@@ -59,13 +55,54 @@ export class AuthService {
 
     if (!user.isActive) throw new ForbiddenException('Account is disabled');
 
+    // Once Cognito is configured, admins must use the Cognito-backed admin sign-in.
+    if (user.role === UserRole.ADMIN && isCognitoAdminAuthEnabled()) {
+      throw new ForbiddenException('Administrators must sign in at /admin/login');
+    }
+
+    return this.issueSession(user);
+  }
+
+  /** Admin sign-in: Cognito when configured, otherwise legacy password (admins only). */
+  async adminLogin(dto: AdminLoginDto) {
+    if (!isCognitoAdminAuthEnabled()) {
+      const user = await this.usersService.findByEmail(dto.email);
+      const valid = user ? await bcrypt.compare(dto.password, user.password) : false;
+      if (!user || !valid || user.role !== UserRole.ADMIN) {
+        throw new UnauthorizedException('Invalid credentials');
+      }
+      if (!user.isActive) throw new ForbiddenException('Account is disabled');
+      return this.issueSession(user, ADMIN_SESSION_TTL);
+    }
+
+    const step = await this.cognitoAdmin.signIn(dto.email, dto.password);
+    return this.completeAdminStep(step);
+  }
+
+  async adminChallenge(dto: AdminChallengeDto) {
+    const step = await this.cognitoAdmin.respondToChallenge(dto);
+    return this.completeAdminStep(step);
+  }
+
+  private async completeAdminStep(step: CognitoAdminStep) {
+    if (step.type === 'challenge') {
+      const { type: _type, ...challenge } = step;
+      return challenge;
+    }
+    const { sub, email, name } = step.identity;
+    const user = await this.usersService.findOrCreateCognitoAdmin(sub, email, name);
+    if (!user.isActive) throw new ForbiddenException('Account is disabled');
+    return this.issueSession(user, ADMIN_SESSION_TTL);
+  }
+
+  private issueSession(user: UserDocument, expiresIn?: ExpiresIn) {
     const payload = {
       sub: user._id.toString(),
       email: user.email,
       role: user.role,
     };
     return {
-      access_token: this.jwtService.sign(payload),
+      access_token: this.jwtService.sign(payload, expiresIn ? { expiresIn } : undefined),
       user: {
         id: user._id,
         fullName: user.fullName,
@@ -83,6 +120,10 @@ export class AuthService {
 
     const user = await this.usersService.findByEmail(email);
     if (!user || !user.isActive) {
+      return { message };
+    }
+    // Admin passwords are managed in Cognito when it is configured.
+    if (user.role === UserRole.ADMIN && isCognitoAdminAuthEnabled()) {
       return { message };
     }
 

@@ -165,7 +165,8 @@ export default function LoginPage() {
 
  <div className="mt-4 p-4 rounded-xl border border-theme bg-surface-2">
  <p className="text-xs text-center text-2">
- <span className="font-bold text-[#F57C20]">Admin?</span> Use your admin credentials to access the admin panel.
+ <span className="font-bold text-[#F57C20]">Admin?</span>{' '}
+ <Link href="/admin/login" className="font-semibold text-[#F57C20] hover:underline">Sign in to the admin panel</Link>
  </p>
  </div>
 

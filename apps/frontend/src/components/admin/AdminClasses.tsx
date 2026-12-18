@@ -10,10 +10,11 @@ interface ClassData {
   _id: string; title: string; subject: string; instructor: string; price: number;
   thumbnail: string; status: string; duration: string; level: string; enrolledCount: number;
   recordings: { _id: string; title: string; url: string; date: string; description: string }[];
-  liveClasses: { _id: string; title: string; url: string; scheduledAt: string; description: string }[];
+  liveClasses: { _id: string; title: string; url?: string; embedUrl?: string; scheduledAt: string; description: string }[];
   description: string; tags: string[];
 }
 const INITIAL = { title: '', description: '', subject: '', instructor: '', price: 0, tags: '' };
+const INITIAL_LIVE = { title: '', url: '', embedCode: '', description: '', scheduledAt: '' };
 const THUMB_COLORS = ['thumb-orange','thumb-purple','thumb-blue','thumb-teal','thumb-pink','thumb-green'];
 
 export default function AdminClasses() {
@@ -27,7 +28,7 @@ export default function AdminClasses() {
   const [showMedia, setShowMedia] = useState(false);
   const [mediaTab, setMediaTab] = useState<'recordings'|'live'>('recordings');
   const [recForm, setRecForm] = useState({ title: '', url: '', description: '', date: '' });
-  const [liveForm, setLiveForm] = useState({ title: '', url: '', description: '', scheduledAt: '' });
+  const [liveForm, setLiveForm] = useState(INITIAL_LIVE);
   const [addingRec, setAddingRec] = useState(false);
   const [addingLive, setAddingLive] = useState(false);
   const thumbRef = useRef<HTMLInputElement>(null);
@@ -144,7 +145,7 @@ export default function AdminClasses() {
   const openMedia = (c: ClassData) => {
     setSelected(c); setShowMedia(true); setMediaTab('recordings');
     setRecForm({ title:'',url:'',description:'',date:'' });
-    setLiveForm({ title:'',url:'',description:'',scheduledAt:'' });
+    setLiveForm(INITIAL_LIVE);
   };
 
   const addRec = async () => {
@@ -166,13 +167,13 @@ export default function AdminClasses() {
   };
 
   const addLive = async () => {
-    if (!liveForm.title || !liveForm.url) { toast.error('Fill title and URL'); return; }
+    if (!liveForm.title || !(liveForm.url.trim() || liveForm.embedCode.trim())) { toast.error('Fill the title and a join link or embed code'); return; }
     setAddingLive(true);
     try {
       const { data } = await api.post(`/classes/${selected!._id}/live-classes`, liveForm);
       setSelected(data); setClasses(prev => prev.map(c => c._id === data._id ? data : c));
-      setLiveForm({ title:'',url:'',description:'',scheduledAt:'' }); toast.success('Live class added!');
-    } catch { toast.error('Failed to add'); }
+      setLiveForm(INITIAL_LIVE); toast.success('Live class added!');
+    } catch (err: any) { toast.error(err.response?.data?.message || 'Failed to add'); }
     finally { setAddingLive(false); }
   };
 
@@ -401,9 +402,17 @@ export default function AdminClasses() {
                   <h3 className="font-semibold text-1 text-sm mb-3">Add Live Class</h3>
                   <div className="grid sm:grid-cols-2 gap-3 mb-3">
                     <input value={liveForm.title} onChange={e => setLiveForm(p => ({ ...p, title: e.target.value }))} className="input text-sm" placeholder="Title *" />
-                    <input value={liveForm.url} onChange={e => setLiveForm(p => ({ ...p, url: e.target.value }))} className="input text-sm" placeholder="Zoom URL *" />
+                    <input value={liveForm.url} onChange={e => setLiveForm(p => ({ ...p, url: e.target.value }))} className="input text-sm" placeholder="Join link (Teams, Zoom…)" />
                     <input value={liveForm.description} onChange={e => setLiveForm(p => ({ ...p, description: e.target.value }))} className="input text-sm" placeholder="Description" />
                     <input type="datetime-local" value={liveForm.scheduledAt} onChange={e => setLiveForm(p => ({ ...p, scheduledAt: e.target.value }))} className="input text-sm" />
+                    <div className="sm:col-span-2">
+                      <textarea value={liveForm.embedCode} onChange={e => setLiveForm(p => ({ ...p, embedCode: e.target.value }))}
+                        className="input text-sm min-h-[80px] resize-none" aria-label="Teams embed code" placeholder="Teams town hall embed code (optional): <iframe src=…" />
+                      <p className="text-xs text-3 mt-1.5">
+                        Lets students watch on the class page. In Teams, open the town hall, then Manage event → Share event → Video embed HTML → Copy.
+                        Set event access to Public. Webinars and normal meetings can't be embedded: use the join link for those.
+                      </p>
+                    </div>
                   </div>
                   <button onClick={addLive} disabled={addingLive} className="btn-primary text-sm py-2 gap-2">
                     {addingLive ? <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <><Plus className="w-4 h-4" />Add Live Class</>}
@@ -420,6 +429,7 @@ export default function AdminClasses() {
                           <p className="font-medium text-1 text-sm truncate">{l.title}</p>
                           <p className="text-xs text-3 flex items-center gap-1">
                             <Calendar className="w-3 h-3" />{l.scheduledAt ? new Date(l.scheduledAt).toLocaleString() : 'No date'}
+                            {l.embedUrl && <span className="badge badge-success text-[10px] ml-1">Embedded</span>}
                           </p>
                         </div>
                         <button onClick={() => removeLive(l._id)} className="text-danger hover:opacity-70 transition-opacity shrink-0"><Trash2 className="w-4 h-4" /></button>
