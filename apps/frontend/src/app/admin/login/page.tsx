@@ -58,8 +58,7 @@ export default function AdminLoginPage() {
     if ('access_token' in data) {
       setAuth(data.user, data.access_token);
       toast.success(`Welcome back, ${firstNameFromFullName(data.user.fullName)}!`);
-      router.replace('/admin');
-      return;
+      return; // The effect above redirects once the user is set.
     }
     setChallenge(data);
     setAnswer('');
@@ -115,6 +114,16 @@ export default function AdminLoginPage() {
   };
 
   const isNewPassword = challenge?.challenge === 'NEW_PASSWORD_REQUIRED';
+
+  // Signed in: replace the form while the next page loads, so it doesn't look stuck.
+  if (user) {
+    return (
+      <div role="status" className="min-h-screen flex flex-col items-center justify-center gap-4 bg-white">
+        <span className="w-10 h-10 border-4 rounded-full animate-spin border-slate-200 border-t-[#F57C20]" />
+        <p className="text-sm font-semibold text-2">Signed in. Opening your dashboard…</p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-white">

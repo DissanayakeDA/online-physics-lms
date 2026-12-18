@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { Class, ClassDocument } from './schemas/class.schema';
@@ -7,6 +11,7 @@ import {
   AddRecordingDto,
   AddLiveClassDto,
 } from './dto/create-class.dto';
+import { parseTeamsEmbed } from './teams-embed';
 
 @Injectable()
 export class ClassesService {
@@ -26,6 +31,23 @@ export class ClassesService {
     const cls = await this.classModel.findById(id);
     if (!cls) throw new NotFoundException('Class not found');
     return cls;
+  }
+
+  /** Copy of a class without the paid links, for anyone who is not enrolled. */
+  withoutLinks(cls: ClassDocument) {
+    const { recordings, liveClasses, ...rest } = cls.toObject();
+    return {
+      ...rest,
+      recordings: recordings.map((r: Class['recordings'][number]) => ({
+        ...r,
+        url: undefined,
+      })),
+      liveClasses: liveClasses.map((l: Class['liveClasses'][number]) => ({
+        ...l,
+        url: undefined,
+        embedUrl: undefined,
+      })),
+    };
   }
 
   async update(id: string, dto: Partial<CreateClassDto>): Promise<ClassDocument> {
@@ -55,9 +77,24 @@ export class ClassesService {
   }
 
   async addLiveClass(id: string, dto: AddLiveClassDto): Promise<ClassDocument> {
+    const url = dto.url?.trim() || undefined;
+    const embedUrl = dto.embedCode?.trim()
+      ? parseTeamsEmbed(dto.embedCode)
+      : undefined;
+    if (!url && !embedUrl) {
+      throw new BadRequestException('Add a join link or a Teams embed code');
+    }
+
     const cls = await this.classModel.findById(id);
     if (!cls) throw new NotFoundException('Class not found');
-    cls.liveClasses.push({ ...dto, scheduledAt: dto.scheduledAt || new Date(), isActive: true });
+    cls.liveClasses.push({
+      title: dto.title,
+      description: dto.description ?? '',
+      url,
+      embedUrl,
+      scheduledAt: dto.scheduledAt || new Date(),
+      isActive: true,
+    });
     return cls.save();
   }
 

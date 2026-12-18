@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Navbar from '../../../components/Navbar';
 import Footer from '../../../components/Footer';
+import LiveSessionPlayer from '../../../components/LiveSessionPlayer';
 import api, { getUploadsUrl } from '../../../lib/api';
 import { useAuthStore } from '../../../store/authStore';
 import toast from 'react-hot-toast';
@@ -18,8 +19,9 @@ interface ClassData {
   _id: string; title: string; description: string; subject: string; instructor: string;
   price: number; thumbnail: string; status: string; duration: string; level: string;
   enrolledCount: number; tags: string[];
-  recordings: { _id: string; title: string; url: string; date: string; description: string }[];
-  liveClasses: { _id: string; title: string; url: string; scheduledAt: string; description: string; isActive: boolean }[];
+  // Links are only sent by the API to enrolled students and admins
+  recordings: { _id: string; title: string; url?: string; date: string; description: string }[];
+  liveClasses: { _id: string; title: string; url?: string; embedUrl?: string; scheduledAt: string; description: string; isActive: boolean }[];
 }
 
 interface Notice {
@@ -53,6 +55,7 @@ export default function ClassDetailPage() {
   const [enrollmentNic, setEnrollmentNic] = useState('');
   const [activeTab, setActiveTab] = useState<'overview' | 'recordings' | 'live' | 'notices'>('overview');
   const [notices, setNotices] = useState<Notice[]>([]);
+  const [watchingId, setWatchingId] = useState<string | null>(null);
 
   const classId = params?.id as string;
 
@@ -147,6 +150,8 @@ export default function ClassDetailPage() {
     );
   }
 
+  const hasAccess = enrolled || user?.role === 'admin';
+  const watching = hasAccess ? cls.liveClasses.find(l => l._id === watchingId && l.embedUrl) : undefined;
   const url = imgUrl(cls.thumbnail);
   const colorIdx = cls.title.length % THUMB_COLORS.length;
   const thColor = THUMB_COLORS[colorIdx];
@@ -225,7 +230,7 @@ export default function ClassDetailPage() {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="grid lg:grid-cols-3 gap-8">
           {/* Main Content */}
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-2 min-w-0">
             {/* Tabs */}
             <div className="flex gap-1 bg-gray-100 rounded-xl p-1 mb-6 overflow-x-auto">
               {TABS.map(({ id, label, icon: Icon }) => (
@@ -283,7 +288,7 @@ export default function ClassDetailPage() {
             {/* Recordings Tab */}
             {activeTab === 'recordings' && (
               <div className="space-y-3">
-                {!enrolled && cls.recordings.length > 0 && (
+                {!hasAccess && cls.recordings.length > 0 && (
                   <div className="card p-4 flex items-center gap-3 bg-amber-50 border-amber-200">
                     <AlertCircle className="w-5 h-5 text-amber-500 shrink-0" />
                     <p className="text-sm text-amber-700">Enroll in this class to access all recordings.</p>
@@ -310,7 +315,7 @@ export default function ClassDetailPage() {
                           </p>
                         )}
                       </div>
-                      {enrolled ? (
+                      {hasAccess ? (
                         <a href={rec.url} target="_blank" rel="noopener noreferrer"
                           className="btn-primary text-xs py-2 px-4 gap-1.5">
                           <Play className="w-3.5 h-3.5" /> Watch
@@ -327,7 +332,15 @@ export default function ClassDetailPage() {
             {/* Live Classes Tab */}
             {activeTab === 'live' && (
               <div className="space-y-3">
-                {!enrolled && cls.liveClasses.length > 0 && (
+                {watching?.embedUrl && (
+                  <LiveSessionPlayer
+                    key={watching._id}
+                    title={watching.title}
+                    embedUrl={watching.embedUrl}
+                    onClose={() => setWatchingId(null)}
+                  />
+                )}
+                {!hasAccess && cls.liveClasses.length > 0 && (
                   <div className="card p-4 flex items-center gap-3 bg-amber-50 border-amber-200">
                     <AlertCircle className="w-5 h-5 text-amber-500 shrink-0" />
                     <p className="text-sm text-amber-700">Enroll in this class to join live sessions.</p>
@@ -358,7 +371,12 @@ export default function ClassDetailPage() {
                             </p>
                           )}
                         </div>
-                        {enrolled ? (
+                        {hasAccess ? live.embedUrl ? (
+                          <button type="button" onClick={() => setWatchingId(live._id)} disabled={watching?._id === live._id}
+                            className="btn-primary text-xs py-2 px-4 gap-1.5 disabled:opacity-60">
+                            <Play className="w-3.5 h-3.5" /> {watching?._id === live._id ? 'Watching' : 'Watch here'}
+                          </button>
+                        ) : (
                           <a href={live.url} target="_blank" rel="noopener noreferrer"
                             className="btn-primary text-xs py-2 px-4 gap-1.5">
                             <ExternalLink className="w-3.5 h-3.5" /> Join

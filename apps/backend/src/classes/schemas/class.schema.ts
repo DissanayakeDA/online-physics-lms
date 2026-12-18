@@ -64,6 +64,7 @@ export class Class {
       {
         title: String,
         url: String,
+        embedUrl: String,
         scheduledAt: Date,
         description: String,
         isActive: { type: Boolean, default: true },
@@ -73,7 +74,8 @@ export class Class {
   })
   liveClasses: {
     title: string;
-    url: string;
+    url?: string;
+    embedUrl?: string;
     scheduledAt: Date;
     description: string;
     isActive: boolean;
