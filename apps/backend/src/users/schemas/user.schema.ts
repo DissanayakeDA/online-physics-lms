@@ -32,6 +32,10 @@ export class User {
   @Prop({ trim: true, unique: true, sparse: true })
   nic?: string;
 
+  /** Amazon Cognito user id (`sub`) for admins who sign in through Cognito. */
+  @Prop({ unique: true, sparse: true })
+  cognitoSub?: string;
+
   @Prop({ enum: UserRole, default: UserRole.STUDENT })
   role: UserRole;
 

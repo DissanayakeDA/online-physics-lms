@@ -44,10 +44,15 @@ api.interceptors.response.use(
         API_URL,
       );
     }
-    if (error.response?.status === 401 && typeof window !== 'undefined') {
+    // A 401 from a sign-in call means wrong credentials, not an expired session:
+    // let the form show the error instead of reloading the page.
+    const isAuthCall = String(error.config?.url ?? '').startsWith('/auth/');
+    if (error.response?.status === 401 && typeof window !== 'undefined' && !isAuthCall) {
       localStorage.removeItem('lms_token');
       localStorage.removeItem('lms_user');
-      window.location.href = '/auth/login';
+      window.location.href = window.location.pathname.startsWith('/admin')
+        ? '/admin/login'
+        : '/auth/login';
     }
     return Promise.reject(error);
   },
